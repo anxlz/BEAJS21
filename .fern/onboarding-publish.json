@@ -1,0 +1,10 @@
+{
+  "desiredContentHash": "24f66dab014ce7167faddbca44ef06b38a6dadd94986921c4e4d7dd3462b3d8c",
+  "docsUrl": "https://assignment21-e-commerce-api.docs.buildwithfern.com",
+  "starter": {
+    "repoOwner": "fern-api",
+    "repoName": "docs-starter-internal",
+    "commitSha": "572bf89d934c52de747c1fad185136827eeb0ce7",
+    "label": "2026-11-19-layout3-centered-tabs"
+  }
+}
