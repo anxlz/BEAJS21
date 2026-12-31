@@ -36,7 +36,7 @@ export class Cart implements ICart {
     required: true,
     unique: true,
   })
-  createdBy: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({ type: [cartProductSchema], default: [] })
   products: CartProduct[];

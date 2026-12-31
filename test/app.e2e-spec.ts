@@ -252,11 +252,10 @@ const catalogServices = {
     remove: vi.fn(),
   },
   cart: {
-    getCart: vi.fn(),
-    addItem: vi.fn(),
-    updateQuantity: vi.fn(),
-    removeItem: vi.fn(),
-    clear: vi.fn(),
+    create: vi.fn(),
+    removeItems: vi.fn(),
+    remove: vi.fn(),
+    findOne: vi.fn(),
   },
 };
 
@@ -1362,13 +1361,18 @@ describe('E-Commerce API (e2e)', () => {
     describe('cart', () => {
       it('needs a token on every route', async () => {
         await http().get('/cart').expect(401);
-        await http().post('/cart').send({ productId: id }).expect(401);
-        await http().patch(`/cart/${id}`).send({ quantity: 1 }).expect(401);
-        await http().delete(`/cart/${id}`).expect(401);
+        await http()
+          .post('/cart')
+          .send({ productId: id, quantity: 1 })
+          .expect(401);
+        await http()
+          .patch('/cart/items')
+          .send({ productIds: [id] })
+          .expect(401);
         await http().delete('/cart').expect(401);
       });
 
-      it('adds, updates, removes and clears', async () => {
+      it('adds, gets, removes products and deletes', async () => {
         const tokens = await register();
         const auth = bearer(tokens.access_token);
 
@@ -1378,31 +1382,33 @@ describe('E-Commerce API (e2e)', () => {
           .send({ productId: id, quantity: '2' })
           .expect(201);
         expect(added.body.message).toBe('Done add to cart');
-        expect(catalogServices.cart.addItem.mock.calls[0][1]).toEqual({
+        expect(catalogServices.cart.create.mock.calls[0][1]).toEqual({
           productId: id,
           quantity: 2,
         });
 
-        await http()
-          .post('/cart')
-          .set(auth)
-          .send({ productId: id })
-          .expect(201);
-        expect(catalogServices.cart.addItem.mock.calls[1][1].quantity).toBe(1);
+        catalogServices.cart.findOne.mockResolvedValueOnce({ products: [] });
+        const got = await http().get('/cart').set(auth).expect(200);
+        expect(got.body.message).toBe('Done get cart');
+        expect(got.body.data).toEqual({ products: [] });
 
-        await http().get('/cart').set(auth).expect(200);
-        await http()
-          .patch(`/cart/${id}`)
+        const removed = await http()
+          .patch('/cart/items')
           .set(auth)
-          .send({ quantity: 3 })
+          .send({ productIds: [id] })
           .expect(200);
-        await http().delete(`/cart/${id}`).set(auth).expect(200);
-        const cleared = await http().delete('/cart').set(auth).expect(200);
-        expect(cleared.body.message).toBe('Done clear cart');
-        expect(catalogServices.cart.clear).toHaveBeenCalledTimes(1);
+        expect(removed.body.message).toBe('Done remove from cart');
+        expect(catalogServices.cart.removeItems.mock.calls[0][1]).toEqual([id]);
+
+        const deleted = await http().delete('/cart').set(auth).expect(200);
+        expect(deleted.body).toMatchObject({
+          success: true,
+          message: 'Done delete cart',
+        });
+        expect(catalogServices.cart.remove).toHaveBeenCalledTimes(1);
       });
 
-      it('validates the body and the id', async () => {
+      it('validates the bodies', async () => {
         const auth = bearer((await register()).access_token);
         await http()
           .post('/cart')
@@ -1412,15 +1418,26 @@ describe('E-Commerce API (e2e)', () => {
         await http()
           .post('/cart')
           .set(auth)
-          .send({ productId: 'x' })
+          .send({ productId: id })
           .expect(400);
-        await http().patch(`/cart/${id}`).set(auth).send({}).expect(400);
         await http()
-          .patch('/cart/abc')
+          .post('/cart')
           .set(auth)
-          .send({ quantity: 1 })
+          .send({ productId: 'x', quantity: 1 })
           .expect(400);
-        expect(catalogServices.cart.addItem).not.toHaveBeenCalled();
+        await http().patch('/cart/items').set(auth).send({}).expect(400);
+        await http()
+          .patch('/cart/items')
+          .set(auth)
+          .send({ productIds: [] })
+          .expect(400);
+        await http()
+          .patch('/cart/items')
+          .set(auth)
+          .send({ productIds: ['abc'] })
+          .expect(400);
+        expect(catalogServices.cart.create).not.toHaveBeenCalled();
+        expect(catalogServices.cart.removeItems).not.toHaveBeenCalled();
       });
     });
   });

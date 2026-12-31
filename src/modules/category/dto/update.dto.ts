@@ -14,6 +14,7 @@ import {
 import { Trim } from '../../../common/decorator/trim.decorator.js';
 import { DeleteStatusEnum } from '../../../common/enum/delete.enum.js';
 import { toIdList } from './create.dto.js';
+import { EmptyToUndefined } from '../../../common/decorator/empty.decorator.js';
 
 // Null Means Root
 const toNull = ({ value }: { value: unknown }): unknown =>
@@ -46,6 +47,7 @@ export class UpdateCategoryDto {
 }
 
 export class ChangeCategoryStatusDto {
+  @EmptyToUndefined()
   @Type(() => Number)
   @IsEnum(DeleteStatusEnum)
   status: DeleteStatusEnum;
@@ -83,6 +85,7 @@ export class FindAllCategoriesDto {
 
   // Admin Only
   @IsOptional()
+  @EmptyToUndefined()
   @Type(() => Number)
   @IsEnum(DeleteStatusEnum)
   status?: DeleteStatusEnum;

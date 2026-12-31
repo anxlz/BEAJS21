@@ -12,6 +12,7 @@ import {
 } from 'class-validator';
 import { Trim } from '../../../common/decorator/trim.decorator.js';
 import { DeleteStatusEnum } from '../../../common/enum/delete.enum.js';
+import { EmptyToUndefined } from '../../../common/decorator/empty.decorator.js';
 
 export class ProductIdDto {
   @IsMongoId()
@@ -33,24 +34,28 @@ export class UpdateProductDto {
   description?: string;
 
   @IsOptional()
+  @EmptyToUndefined()
   @Type(() => Number)
   @IsInt()
   @Min(0)
   stock?: number;
 
   @IsOptional()
+  @EmptyToUndefined()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   originalPrice?: number;
 
   @IsOptional()
+  @EmptyToUndefined()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   salePrice?: number;
 
   @IsOptional()
+  @EmptyToUndefined()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
@@ -67,6 +72,7 @@ export class UpdateProductDto {
 }
 
 export class ChangeProductStatusDto {
+  @EmptyToUndefined()
   @Type(() => Number)
   @IsEnum(DeleteStatusEnum)
   status: DeleteStatusEnum;
@@ -102,6 +108,7 @@ export class FindAllProductsDto {
 
   // Admin Only
   @IsOptional()
+  @EmptyToUndefined()
   @Type(() => Number)
   @IsEnum(DeleteStatusEnum)
   status?: DeleteStatusEnum;

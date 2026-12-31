@@ -2,7 +2,11 @@ import 'reflect-metadata';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { CreateCategoryDto, toIdList } from './create.dto.js';
-import { FindAllCategoriesDto, UpdateCategoryDto } from './update.dto.js';
+import {
+  ChangeCategoryStatusDto,
+  FindAllCategoriesDto,
+  UpdateCategoryDto,
+} from './update.dto.js';
 
 const id = '507f1f77bcf86cd799439011';
 const other = '507f1f77bcf86cd799439012';
@@ -90,5 +94,19 @@ describe('FindAllCategoriesDto', () => {
     });
     expect(fields).toEqual([]);
     expect(dto.parentId).toBeNull();
+  });
+});
+
+describe('ChangeCategoryStatusDto', () => {
+  it('reads text as a number', async () => {
+    expect(
+      (await check(ChangeCategoryStatusDto, { status: '0' })).dto.status,
+    ).toBe(0);
+  });
+
+  it('is not zero when the text is empty', async () => {
+    expect(
+      (await check(ChangeCategoryStatusDto, { status: '' })).fields,
+    ).toEqual(['status']);
   });
 });

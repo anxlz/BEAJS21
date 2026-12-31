@@ -79,6 +79,44 @@ describe('CreateProductDto', () => {
   });
 });
 
+describe('Empty form fields', () => {
+  it('create rejects empty prices instead of using zero', async () => {
+    const { fields } = await check(CreateProductDto, {
+      ...form,
+      originalPrice: '',
+      salePrice: '',
+    });
+    expect(fields).toEqual(['originalPrice', 'salePrice']);
+  });
+
+  it('update ignores empty numbers instead of using zero', async () => {
+    const { dto, fields } = await check(UpdateProductDto, {
+      stock: '',
+      originalPrice: '',
+      salePrice: '',
+      discountPercent: '',
+    });
+    expect(fields).toEqual([]);
+    expect(dto.stock).toBeUndefined();
+    expect(dto.originalPrice).toBeUndefined();
+    expect(dto.salePrice).toBeUndefined();
+    expect(dto.discountPercent).toBeUndefined();
+  });
+
+  it('update still reads a real zero', async () => {
+    expect((await check(UpdateProductDto, { stock: '0' })).dto.stock).toBe(0);
+  });
+
+  it('status must not become zero from empty text', async () => {
+    expect(
+      (await check(ChangeProductStatusDto, { status: '' })).fields,
+    ).toEqual(['status']);
+    expect((await check(FindAllProductsDto, { status: '' })).dto.status).toBe(
+      undefined,
+    );
+  });
+});
+
 describe('UpdateProductDto', () => {
   it('accepts an empty body', async () => {
     expect((await check(UpdateProductDto, {})).fields).toEqual([]);

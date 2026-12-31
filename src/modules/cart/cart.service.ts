@@ -1,35 +1,15 @@
 import {
-  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DeleteStatusEnum } from '../../common/enum/delete.enum.js';
+import type { ICart } from '../../common/interface/cart.interface.js';
 import { CartRepository } from '../../common/repository/cart.repository.js';
 import { ProductRepository } from '../../common/repository/product.repository.js';
 import { idText } from '../../common/utils/text.js';
-import type { HCart } from '../../model/cart.model.js';
+import type { HProduct } from '../../model/product.model.js';
 import type { HUser } from '../../model/user.model.js';
-import type { AddToCartDto } from './dto/create.dto.js';
-import type { UpdateQuantityDto } from './dto/update.dto.js';
-
-export interface CartLine {
-  productId: string;
-  quantity: number;
-  name?: string;
-  slug?: string;
-  image?: string;
-  unitPrice?: number;
-  lineTotal?: number;
-  available: boolean;
-  reason?: string;
-}
-
-export interface CartView {
-  cartId?: string;
-  products: CartLine[];
-  total: number;
-}
+import type { CreateCartDto } from './dto/create-cart.dto.js';
 
 @Injectable()
 export class CartService {
@@ -38,43 +18,39 @@ export class CartService {
     private readonly productRepository: ProductRepository,
   ) {}
 
-  // ---------- Get ----------
-  async getCart(user: HUser): Promise<CartView> {
-    return await this.view(await this.findCart(user));
-  }
-
-  // ---------- Add ----------
-  async addItem(
-    user: HUser,
-    { productId, quantity }: AddToCartDto,
-  ): Promise<CartView> {
-    // Archived Means Missing
+  // Active In Stock
+  private async verifyProductStock(
+    productId: string,
+    quantity: number,
+  ): Promise<HProduct> {
     const product = await this.productRepository.findOne({
-      filter: { _id: productId },
-      projection: 'stock',
+      filter: { _id: productId, stock: { $gte: quantity } },
     });
     if (!product) {
-      throw new NotFoundException('Product not found');
+      throw new NotFoundException('Product not found or out of stock');
     }
+    return product;
+  }
 
-    const cart = await this.findCart(user);
-    const item = cart?.products.find(
-      (line) => idText(line.productId) === productId,
-    );
-
-    // Old Plus New
-    const total = (item?.quantity ?? 0) + quantity;
-    this.checkStock(product.stock, total);
+  // ---------- Add Or Update ----------
+  async create(
+    user: HUser,
+    { productId, quantity }: CreateCartDto,
+  ): Promise<ICart> {
+    const product = await this.verifyProductStock(productId, quantity);
+    const cart = await this.cartRepository.findOne({
+      filter: { userId: user._id },
+    });
 
     if (!cart) {
       try {
         const created = await this.cartRepository.createOne({
           data: {
-            createdBy: user._id,
+            userId: user._id,
             products: [{ productId: product._id, quantity }],
           },
         });
-        return await this.view(created);
+        return created.toJSON();
       } catch (error) {
         // Parallel Requests
         if ((error as { code?: number }).code === 11000) {
@@ -84,142 +60,72 @@ export class CartService {
       }
     }
 
+    // Same Product Updates
+    const item = cart.products.find(
+      (line) => idText(line.productId) === productId,
+    );
     if (item) {
-      item.quantity = total;
+      item.quantity = quantity;
     } else {
       cart.products.push({ productId: product._id, quantity });
     }
     await cart.save();
-    return await this.view(cart);
+    return cart.toJSON();
   }
 
-  // ---------- Update ----------
-  async updateQuantity(
-    user: HUser,
-    productId: string,
-    { quantity }: UpdateQuantityDto,
-  ): Promise<CartView> {
-    const { cart, item } = await this.getItem(user, productId);
-
-    const product = await this.productRepository.findOne({
-      filter: { _id: productId },
-      projection: 'stock',
+  // ---------- Remove Products ----------
+  async removeItems(user: HUser, productIds: string[]): Promise<ICart> {
+    const cart = await this.cartRepository.findOne({
+      filter: { userId: user._id },
     });
-    if (!product) {
-      throw new BadRequestException('Product is no longer available');
+    if (!cart) {
+      throw new NotFoundException('Cart not exist');
     }
-    this.checkStock(product.stock, quantity);
 
-    item.quantity = quantity;
-    await cart.save();
-    return await this.view(cart);
-  }
-
-  // ---------- Remove ----------
-  async removeItem(user: HUser, productId: string): Promise<CartView> {
-    const { cart } = await this.getItem(user, productId);
-
-    cart.products = cart.products.filter(
-      (line) => idText(line.productId) !== productId,
+    const left = cart.products.filter(
+      (line) => !productIds.includes(idText(line.productId)),
     );
-    await cart.save();
-    return await this.view(cart);
-  }
-
-  // ---------- Clear ----------
-  async clear(user: HUser): Promise<CartView> {
-    const cart = await this.findCart(user);
-    if (cart && cart.products.length) {
-      cart.products = [];
-      await cart.save();
+    if (left.length === cart.products.length) {
+      throw new NotFoundException('Products not in cart');
     }
-    return await this.view(cart);
+
+    cart.products = left;
+    await cart.save();
+    return cart.toJSON();
   }
 
-  // ---------- Helpers ----------
-  private async findCart(user: HUser): Promise<HCart | null> {
-    return await this.cartRepository.findOne({
-      filter: { createdBy: user._id, status: DeleteStatusEnum.ACTIVE },
+  // ---------- Delete Cart ----------
+  async remove(user: HUser): Promise<void> {
+    const cart = await this.cartRepository.deleteOne({
+      filter: { userId: user._id },
     });
-  }
-
-  private async getItem(user: HUser, productId: string) {
-    const cart = await this.findCart(user);
-    const item = cart?.products.find(
-      (line) => idText(line.productId) === productId,
-    );
-    if (!cart || !item) {
-      throw new NotFoundException('Product not in cart');
-    }
-    return { cart, item };
-  }
-
-  private checkStock(stock: number, quantity: number): void {
-    if (stock < 1) {
-      throw new BadRequestException('Product is out of stock');
-    }
-    if (quantity > stock) {
-      throw new BadRequestException(`Only ${stock} items in stock`);
+    if (!cart.deletedCount) {
+      throw new NotFoundException('Cart not exist');
     }
   }
 
-  // Live Prices Only
-  private async view(cart: HCart | null): Promise<CartView> {
-    const items = cart?.products ?? [];
-    if (!cart || !items.length) {
-      return { cartId: cart?.id, products: [], total: 0 };
-    }
-
-    // Archived Products Too
-    const products = await this.productRepository.find({
-      filter: {
-        _id: { $in: items.map((item) => item.productId) },
-        paranoid: false,
+  // ---------- Get Cart ----------
+  async findOne(user: HUser): Promise<ICart> {
+    const cart = await this.cartRepository.findOne({
+      filter: { userId: user._id },
+      options: {
+        populate: [
+          {
+            path: 'products.productId',
+            select: '-createdBy -updatedBy -notifyUsers',
+            // Archived Too
+            match: { paranoid: false },
+          },
+        ],
       },
-      projection: 'name slug image finalPrice stock status',
     });
-    const byId = new Map(products.map((p) => [String(p._id), p]));
+    if (!cart) {
+      throw new NotFoundException('Cart not exist');
+    }
 
-    let total = 0;
-    const lines = items.map((item): CartLine => {
-      const productId = idText(item.productId);
-      const product = byId.get(productId);
-      const line: CartLine = {
-        productId,
-        quantity: item.quantity,
-        available: false,
-      };
-
-      if (!product) {
-        return { ...line, reason: 'Product deleted' };
-      }
-      Object.assign(line, {
-        name: product.name,
-        slug: product.slug,
-        image: product.image,
-        unitPrice: product.finalPrice,
-      });
-      if (product.status === DeleteStatusEnum.ARCHIVE) {
-        return { ...line, reason: 'Product is not available' };
-      }
-      if (product.stock < item.quantity) {
-        return {
-          ...line,
-          reason: product.stock
-            ? `Only ${product.stock} items in stock`
-            : 'Product is out of stock',
-        };
-      }
-
-      const lineTotal = Number((product.finalPrice * item.quantity).toFixed(2));
-      total += lineTotal;
-      return { ...line, lineTotal, available: true };
-    });
-
-    return {
-      cartId: cart.id,
-      products: lines,
-      total: Number(total.toFixed(2)),
-    };
+    // Skip Deleted Products
+    const data = cart.toJSON();
+    data.products = data.products.filter((line) => line.productId);
+    return data;
   }
 }

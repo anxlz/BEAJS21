@@ -12,6 +12,7 @@ import {
 import { IsGTE } from '../../../common/decorator/gte.decorator.js';
 import { Trim } from '../../../common/decorator/trim.decorator.js';
 import type { IProduct } from '../../../common/interface/product.interface.js';
+import { EmptyToUndefined } from '../../../common/decorator/empty.decorator.js';
 
 export class CreateProductDto implements Partial<IProduct> {
   @Trim()
@@ -31,12 +32,14 @@ export class CreateProductDto implements Partial<IProduct> {
   @Min(0)
   stock: number = 0;
 
+  @EmptyToUndefined()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   originalPrice: number;
 
   // Not Below Original
+  @EmptyToUndefined()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @IsGTE('originalPrice')

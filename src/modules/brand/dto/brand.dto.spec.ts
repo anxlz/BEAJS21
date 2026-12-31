@@ -38,6 +38,12 @@ describe('Brand DTOs', () => {
     ]);
   });
 
+  it('status is not zero when the text is empty', async () => {
+    expect((await check(ChangeBrandStatusDto, { status: '' })).fields).toEqual([
+      'status',
+    ]);
+  });
+
   it('status reads text as a number', async () => {
     const { dto, fields } = await check(ChangeBrandStatusDto, { status: '1' });
     expect(fields).toEqual([]);

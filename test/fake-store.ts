@@ -25,6 +25,9 @@ export const matches = (item: Item, filter: Item = {}): boolean =>
       if ('$ne' in value) {
         return String(field) !== String(value.$ne);
       }
+      if ('$gte' in value) {
+        return Number(field) >= Number(value.$gte);
+      }
       if ('$in' in value) {
         return (value.$in as unknown[]).map(String).includes(String(field));
       }

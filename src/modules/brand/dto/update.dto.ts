@@ -11,6 +11,7 @@ import {
 } from 'class-validator';
 import { Trim } from '../../../common/decorator/trim.decorator.js';
 import { DeleteStatusEnum } from '../../../common/enum/delete.enum.js';
+import { EmptyToUndefined } from '../../../common/decorator/empty.decorator.js';
 
 export class BrandIdDto {
   @IsMongoId()
@@ -26,6 +27,7 @@ export class UpdateBrandDto {
 }
 
 export class ChangeBrandStatusDto {
+  @EmptyToUndefined()
   @Type(() => Number)
   @IsEnum(DeleteStatusEnum)
   status: DeleteStatusEnum;
@@ -53,6 +55,7 @@ export class FindAllBrandsDto {
 
   // Admin Only
   @IsOptional()
+  @EmptyToUndefined()
   @Type(() => Number)
   @IsEnum(DeleteStatusEnum)
   status?: DeleteStatusEnum;

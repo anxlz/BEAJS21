@@ -9,7 +9,7 @@ export interface ICartProduct {
 }
 
 export interface ICart {
-  createdBy: string | Types.ObjectId | IUser;
+  userId: string | Types.ObjectId | IUser;
   products: ICartProduct[];
   status: DeleteStatusEnum;
   createdAt?: Date;

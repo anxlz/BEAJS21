@@ -112,13 +112,14 @@ Form-data sends one value as text and many as repeated fields, so `brandIds` is 
 
 | Method | Route | What it does |
 | ------ | ----- | ------------ |
-| GET | `/cart` | The cart with live prices and the total |
-| POST | `/cart` | Add `productId` and `quantity` (default 1), adds to the old quantity |
-| PATCH | `/cart/:productId` | Set the quantity |
-| DELETE | `/cart/:productId` | Remove one product |
-| DELETE | `/cart` | Clear the cart |
+| POST | `/cart` | `{ productId, quantity }`. Add the product, or set the quantity if it is already in the cart |
+| PATCH | `/cart/items` | `{ productIds: [] }`. Remove those products |
+| DELETE | `/cart` | Delete the whole cart |
+| GET | `/cart` | The cart with every product filled in |
 
-The controller uses `@Auth()` on the class, so every route needs a logged in user. The model has a unique `createdBy`, so a user has one cart. Two first adds at the same time give `409 "Cart is busy, try again"`.
+The controller uses `@Auth()` on the class, so every route needs a logged in user. The model has a unique `userId`, so a user has one cart. Two first adds at the same time give `409 "Cart is busy, try again"`. `CartService` has `create`, `removeItems`, `remove`, `findOne` and a private `verifyProductStock`.
+
+The four assignment actions map like this: get cart = `GET /cart`, add item and update quantity = `POST /cart` (same product sets the quantity), remove item = `PATCH /cart/items` with one id, clear cart = `DELETE /cart`.
 
 ---
 
@@ -126,21 +127,21 @@ The controller uses `@Auth()` on the class, so every route needs a logged in use
 
 ### Stock validation
 
-- Add: the stock must be at least 1 (`400 "Product is out of stock"`) and the old quantity plus the new quantity must not be above the stock (`400 "Only N items in stock"`).
-- Update: same check with the new quantity.
-- The cart does not hold (reserve) stock. Stock can change after the add, so `GET /cart` checks again and flags the line. The final stock check and the stock decrease belong to the order step.
+- `verifyProductStock` finds the product with `_id`, `stock >= quantity` and an active status (the hook adds it). No match gives `404 "Product not found or out of stock"`.
+- Add and update use the same check, with the new quantity (the quantity is the final amount, not an extra amount).
+- The cart does not hold (reserve) stock. Stock can change after the add, so the final stock check and the stock decrease belong to the order step.
 
 ### Price snapshots
 
-- The cart stores only `productId` and `quantity`. `GET /cart` reads the current `finalPrice`, so the user always sees the live price.
+- The cart stores only `productId` and `quantity`. `GET /cart` fills in the product, so the user always sees the live `finalPrice`.
 - A snapshot belongs to the order: when an order is created, the price, name and image of each line are copied into the order line. Later price changes then do not change old orders.
 
 ### Inactive and deleted products
 
-- A frozen (archived) product is `available: false`, reason `Product is not available`.
-- A deleted product is `available: false`, reason `Product deleted`.
-- Not enough stock is `available: false`, reason `Only N items in stock` or `Product is out of stock`.
-- Unavailable lines stay in the cart (the user sees why) but are not counted in `total`. The user can remove them. The order step must skip or reject them.
+- A frozen (archived) product stays in `GET /cart` with `status: 0`, so the user can see it and remove it. It cannot be added again.
+- A deleted product is skipped in `GET /cart`. Its old line is still stored until the user removes it with `PATCH /cart/items` or deletes the cart.
+- The product is filled in without `createdBy`, `updatedBy` and `notifyUsers`, like the public product routes.
+- The order step must skip or reject frozen, deleted and out of stock lines.
 
 ### Guest to user cart merge (design only)
 
